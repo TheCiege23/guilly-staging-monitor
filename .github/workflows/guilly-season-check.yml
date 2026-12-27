@@ -1,0 +1,43 @@
+name: Guilly season check
+# Plays whole Guilly seasons on the app's CURRENT code against a real, throwaway PostgreSQL: league
+# creation, the draft room, every weekly chop, double and triple chops, pause weeks, and one champion,
+# in all seven sports. Any network call fails the run, so it needs no secret and touches no real data.
+on:
+  schedule:
+    - cron: '37 9 * * *'
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: guilly-season-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  seasons:
+    name: Whole Guilly seasons on current app code
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: postgresql://chopweek:chopweek-test-only@127.0.0.1:55478/chopweek
+      DIRECT_URL: postgresql://chopweek:chopweek-test-only@127.0.0.1:55478/chopweek
+      RUN_GUILLOTINE_SEASON_SIM_DB: '1'
+      RUN_GUILLOTINE_CHOP_WEEK_DB: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: TheCiege23/allfantasy-v2-main
+          ref: main
+      - run: git log -1 --format='App commit %h, %cd'
+      - run: bash scripts/ci/start-postgres.sh 18 "$DATABASE_URL"
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Create the test schema
+        run: node scripts/prisma-cli-guard.cjs db push --skip-generate
+      - name: Whole seasons, all sports, from creation to champion
+        run: npx vitest run __tests__/guillotine/season-sim-db.test.ts
+      - name: Chop weeks, reruns, ties, undo, FAAB and trades
+        if: ${{ !cancelled() }}
+        run: npx vitest run __tests__/guillotine/chop-week-db.test.ts
