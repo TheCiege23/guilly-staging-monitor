@@ -1,5 +1,16 @@
-# Guilly staging monitor
+# Guilly season check
 
-Private GitHub-hosted Ubuntu runner; hourly at minute 17 and manual dispatch. Scheduling is best effort. No local app server is needed. Only the four embedded QA leagues and guarded staging database are processed. Durable staging Postgres checkpoints preserve progress across runs.
+Once a day (about 4:37 AM Eastern) this checks out the current `main` of `allfantasy-v2-main` and plays whole
+Guilly seasons on it against a throwaway database: league creation, the draft room, every weekly chop, double
+and triple chops, pause weeks and one champion, in all seven sports. It then runs the chop-week tests: reruns,
+ties, undo, FAAB and trades.
 
-Manual test_alerts sends labeled test emails without marking any sport complete. Actual completion requires live cuts, double chops, survivor waivers and one winner for all four sports. Workflow failure fallback sends email when the runner is operational; platform outages or disabled workflows cannot self-notify.
+It needs no secrets, calls no provider and touches no real or staging data. A failure sends GitHub's own email
+and nothing else. The tests live in the app: `__tests__/guillotine/season-sim-db.test.ts` and
+`__tests__/guillotine/chop-week-db.test.ts`.
+
+## What it replaced (2026-12-27)
+
+A bundle of the app's October code, run every six hours against a staging database that nothing else kept
+current. It failed on missing staging stats and on its own erased progress, never on a Guilly bug, and sent up
+to three emails a time. What this no longer covers is live provider feeds; the app's own cron checks watch those.
